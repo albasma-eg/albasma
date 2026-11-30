@@ -9,7 +9,7 @@ if(!db.managers.length){db.managers=[{id:'m1',name:'أحمد ياسر',branchId:
 if(!db.deductions)db.deductions=[];
 if(!db.rule)db.rule={dayHours:8,perHour:0.25,partial:'whole',grace:10};
 const save=()=>localStorage.setItem(KEY,JSON.stringify(db));
-let S=JSON.parse(sessionStorage.getItem('attend.s')||'{"role":null}');
+let S=JSON.parse(sessionStorage.getItem('attend.s')||'{"role":null}');if((window.MODE==='staff'&&S.role&&S.role!=='employee')||(window.MODE==='admin'&&S.role==='employee'))S={role:null};
 const setS=o=>{S=o;sessionStorage.setItem('attend.s',JSON.stringify(S));render()};
 let ui={tab:'emp',show:{},msg:null,month:new Date().toISOString().slice(0,7)};ui.to=dkey2(new Date());ui.from=ui.to.slice(0,8)+'01';function dkey2(d){const p=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())}
 const inR=ts=>{const k=dkey2(new Date(ts));return k>=ui.from&&k<=ui.to};
@@ -70,10 +70,12 @@ function report(month,branchId){
   });
 }
 const branchOpts=(sel,limit)=>db.branches.filter(b=>!limit||b.id===limit).map(b=>`<option value="${b.id}" ${b.id===sel?'selected':''}>${esc(b.name)}</option>`).join('');
+const MODE=window.MODE||'all';
 function viewLogin(){
-  return `<div class="card"><h2>دخول الموظف</h2><label>كود الموظف</label><input id="ecode" inputmode="numeric" placeholder="مثال: 101"><br><br><button data-act="elogin" style="width:100%">دخول</button></div>
-  <div class="card"><h2>دخول المدير</h2><label>الفرع / المدير</label><select id="mname"><option value="">اختر</option>${db.managers.map(m=>`<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select><label>الرقم السري</label><input id="mpin" type="password" inputmode="numeric"><br><br><button class="sec" data-act="mlogin" style="width:100%">دخول كمدير</button></div>
-  <div class="card"><h2>دخول صاحب المكان</h2><label>الرقم السري</label><input id="apin" type="password" inputmode="numeric" placeholder="التجريبي: 1234"><br><br><button class="sec" data-act="alogin" style="width:100%">دخول كأدمن</button></div>`;
+  const E=`<div class="card"><h2>دخول الموظف</h2><label>كود الموظف</label><input id="ecode" inputmode="numeric" placeholder="مثال: 101"><br><br><button data-act="elogin" style="width:100%">دخول</button></div>`;
+  const M=`<div class="card"><h2>دخول المدير</h2><label>الفرع / المدير</label><select id="mname"><option value="">اختر</option>${db.managers.map(m=>`<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select><label>الرقم السري</label><input id="mpin" type="password" inputmode="numeric"><br><br><button class="sec" data-act="mlogin" style="width:100%">دخول كمدير</button></div>`;
+  const O=`<div class="card"><h2>دخول صاحب المكان</h2><label>الرقم السري</label><input id="apin" type="password" inputmode="numeric" placeholder="التجريبي: 1234"><br><br><button class="sec" data-act="alogin" style="width:100%">دخول كأدمن</button></div>`;
+  return MODE==='staff'?E:MODE==='admin'?M+O:E+M+O;
 }
 function empDed(e){
   const m=new Date().toISOString().slice(0,7);
@@ -163,9 +165,9 @@ function exportXls(){
 }
 const A={
   xls(){exportXls()},
-  elogin(){const e=db.employees.find(x=>x.code===v('ecode').trim());if(!e)return say('الكود غلط','bad');ui.msg=null;setS({role:'employee',id:e.id})},
-  mlogin(){const m=db.managers.find(x=>x.id===v('mname'));if(!m||!m.pin||m.pin!==v('mpin'))return say('الرقم السري غلط','bad');ui.msg=null;setS({role:'manager',branchId:m.branchId,mid:m.id,name:m.name})},
-  alogin(){if(v('apin')!==db.adminPin)return say('الرقم السري غلط','bad');ui.msg=null;ui.tab='br';setS({role:'admin'})},
+  elogin(){if(MODE==='admin')return;const e=db.employees.find(x=>x.code===v('ecode').trim());if(!e)return say('الكود غلط','bad');ui.msg=null;setS({role:'employee',id:e.id})},
+  mlogin(){if(MODE==='staff')return;const m=db.managers.find(x=>x.id===v('mname'));if(!m||!m.pin||m.pin!==v('mpin'))return say('الرقم السري غلط','bad');ui.msg=null;setS({role:'manager',branchId:m.branchId,mid:m.id,name:m.name})},
+  alogin(){if(MODE==='staff')return;if(v('apin')!==db.adminPin)return say('الرقم السري غلط','bad');ui.msg=null;ui.tab='br';setS({role:'admin'})},
   async enroll(){const e=db.employees.find(x=>x.id===S.id);try{await bioRegister(e);say('البصمة اتفعلت','ok')}catch(x){say('التفعيل فشل: '+(x.name||'')+'. جرب تاني.','bad')}},
   punch(){punch(db.employees.find(x=>x.id===S.id))},
   tab(t){ui.tab=t.dataset.v;ui.msg=null;render()},
