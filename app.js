@@ -2,15 +2,20 @@
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>Math.random().toString(36).slice(2,9);
-const KEY='attend.db.v1';
-let db=JSON.parse(localStorage.getItem(KEY)||'null')||{adminPin:'1234',branches:[],managers:[],employees:[],logs:[]};
-if(!db.seeded){db.seeded=1;if(!db.branches.length){db.branches=[{id:'b1',name:'جنينة مول',lat:null,lon:null,radius:100},{id:'b2',name:'مدينتي',lat:null,lon:null,radius:100},{id:'b3',name:'أركيديا',lat:null,lon:null,radius:100}];}
-if(!db.managers.length){db.managers=[{id:'m1',name:'أحمد ياسر',branchId:'',pin:''},{id:'m2',name:'عبد الرحمن جبر',branchId:'',pin:''},{id:'m3',name:'محمد أحمد',branchId:'',pin:''}];}localStorage.setItem(KEY,JSON.stringify(db));}
-if(!db.deductions)db.deductions=[];
-if(!db.rule)db.rule={dayHours:8,perHour:0.25,partial:'whole',grace:10};
-const save=()=>localStorage.setItem(KEY,JSON.stringify(db));
+const SB='https://vhfsbqdpqfrjgzhdtduh.supabase.co',PK='sb_publishable_G-kB3XtCR2hbl1zGauSQew_K1NbygLC';
+let db={branches:[],managers:[],employees:[],logs:[],deductions:[],rule:{}},MG=[];
+const DEV=(()=>{let d=localStorage.getItem('attend.dev');if(!d){d=Array.from(crypto.getRandomValues(new Uint8Array(16))).map(x=>x.toString(16).padStart(2,'0')).join('');localStorage.setItem('attend.dev',d)}return d})();
+const save=()=>{};
+async function api(a,x={}){let r;try{r=await fetch(SB+'/rest/v1/rpc/api',{method:'POST',headers:{apikey:PK,'Content-Type':'application/json'},body:JSON.stringify({p:{a,t:S.token,dev:DEV,...x}})})}catch(e){throw new Error('مفيش اتصال بالإنترنت')}
+  const j=await r.json().catch(()=>({err:'خطأ في الاتصال'}));
+  if(j&&j.err){if(j.err==='auth'){S={role:null};sessionStorage.removeItem('attend.s');db={branches:[],managers:[],employees:[],logs:[],deductions:[],rule:{}};throw new Error('انتهت الجلسة. سجل دخول تاني.')}throw new Error(j.err)}
+  return j}
+async function pull(){const j=await api('snap');db={branches:j.branches,managers:j.managers,employees:j.employees,logs:j.logs,deductions:j.deductions,rule:{}}}
+async function loadMg(){try{MG=await api('mlist')}catch(e){}}
 let S=JSON.parse(sessionStorage.getItem('attend.s')||'{"role":null}');{const M0=window.MODE,need={staff:'employee',manager:'manager',owner:'admin'}[M0];if(need&&S.role&&S.role!==need)S={role:null}}
-const setS=o=>{S=o;sessionStorage.setItem('attend.s',JSON.stringify(S));render()};
+const setS=o=>{S=o;sessionStorage.setItem('attend.s',JSON.stringify(S));if(!o.role){db={branches:[],managers:[],employees:[],logs:[],deductions:[],rule:{}}}render()};
+async function enter(o){S=o;sessionStorage.setItem('attend.s',JSON.stringify(S));try{await pull()}catch(e){return say(e.message,'bad')}render()}
+async function run(a,x,ok){try{await api(a,x);await pull();ui.msg=null;say(ok,'ok')}catch(e){say(e.message,'bad')}}
 let ui={tab:'emp',show:{},msg:null,month:new Date().toISOString().slice(0,7)};ui.to=dkey2(new Date());ui.from=ui.to.slice(0,8)+'01';function dkey2(d){const p=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())}
 const inR=ts=>{const k=dkey2(new Date(ts));return k>=ui.from&&k<=ui.to};
 const say=(t,k='info')=>{ui.msg={t,k};render()};
@@ -26,7 +31,7 @@ const unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 const canBio=()=>window.PublicKeyCredential&&window.isSecureContext;
 async function bioRegister(emp){
   const cred=await navigator.credentials.create({publicKey:{challenge:crypto.getRandomValues(new Uint8Array(32)),rp:{name:'البصمة'},user:{id:new TextEncoder().encode(emp.id),name:emp.code,displayName:emp.name},pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],authenticatorSelection:{authenticatorAttachment:'platform',userVerification:'required',residentKey:'discouraged'},timeout:60000}});
-  emp.cred=b64(cred.rawId);save();
+  await api('enroll',{cred:b64(cred.rawId)});await pull();
 }
 async function bioVerify(emp){
   await navigator.credentials.get({publicKey:{challenge:crypto.getRandomValues(new Uint8Array(32)),allowCredentials:[{type:'public-key',id:unb64(emp.cred),transports:['internal']}],userVerification:'required',timeout:60000}});
@@ -50,8 +55,7 @@ async function punch(emp){
   if(type==='in'){
     const first=!db.logs.some(l=>l.empId===emp.id&&l.type==='in'&&dkey(l.ts)===dkey(Date.now()));
   }
-  db.logs.push({id:uid(),empId:emp.id,type,ts:Date.now(),lat:c.latitude,lon:c.longitude,dist:Math.round(d),late,demo});save();
-  say((type==='in'?'تم تسجيل الحضور ':'تم تسجيل الانصراف ')+AR(hm(Date.now()))+(demo?' (تجربة بدون بصمة)':''),'ok');
+  try{const j=await api('punch',{lat:c.latitude,lon:c.longitude,demo});await pull();say((j.type==='in'?'تم تسجيل الحضور ':'تم تسجيل الانصراف ')+AR(hm(j.ts))+(demo?' (تجربة بدون بصمة)':''),'ok')}catch(e){say(e.message,'bad')}
 }
 function ruleFor(e){const b=db.branches.find(x=>x.id===e.branchId)||{};return{perHour:b.perHour!=null?b.perHour:db.rule.perHour,partial:b.partial||db.rule.partial}}
 function dedDays(e,lateMin){const r=ruleFor(e);let h=lateMin/60;h=r.partial==='full'?Math.ceil(h):r.partial==='whole'?Math.floor(h):h;return h*r.perHour}
@@ -74,7 +78,7 @@ const branchOpts=(sel,limit)=>db.branches.filter(b=>!limit||b.id===limit).map(b=
 const MODE=window.MODE||'all';
 function viewLogin(){
   const E=`<div class="card"><h2>دخول الموظف</h2><label>كود الموظف</label><input id="ecode" inputmode="numeric" placeholder="مثال: 101"><br><br><button data-act="elogin" style="width:100%">دخول</button></div>`;
-  const M=`<div class="card"><h2>دخول المدير</h2><label>الفرع / المدير</label><select id="mname"><option value="">اختر</option>${db.managers.map(m=>`<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select><label>الرقم السري</label><input id="mpin" type="password" inputmode="numeric"><br><br><button class="sec" data-act="mlogin" style="width:100%">دخول كمدير</button></div>`;
+  const M=`<div class="card"><h2>دخول المدير</h2><label>الفرع / المدير</label><select id="mname"><option value="">اختر</option>${MG.map(m=>`<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select><label>الرقم السري</label><input id="mpin" type="password" inputmode="numeric"><br><br><button class="sec" data-act="mlogin" style="width:100%">دخول كمدير</button></div>`;
   const O=`<div class="card"><h2>دخول صاحب المكان</h2><label>الرقم السري</label><input id="apin" type="password" inputmode="numeric" placeholder="التجريبي: 1234"><br><br><button class="sec" data-act="alogin" style="width:100%">دخول كأدمن</button></div>`;
   return MODE==='staff'?E:MODE==='manager'?M:MODE==='owner'?O:E+M+O;
 }
@@ -115,18 +119,18 @@ function viewAdmin(){
   }
   if(ui.tab==='mg'){
     h+=`<div class="card"><div class="row"><h2 style="margin:0">المديرين (${AR(db.managers.length)})</h2><button class="sm" data-act="plus" data-v="mg" style="flex:none">+ مدير</button></div>${ui.show.mg?`<label>الاسم</label><input id="mn"><label>الفرع</label><select id="mb">${branchOpts()}</select><label>رقم سري</label><input id="mp" inputmode="numeric"><br><br><button data-act="addmg" style="width:100%">حفظ المدير</button>`:''}</div>
-    <div class="card"><div class="list">${db.managers.map(m=>`<div style="flex-direction:column;align-items:stretch"><b>${esc(m.name)}</b><div class="row"><select id="mbr-${m.id}"><option value="">بدون فرع</option>${branchOpts(m.branchId)}</select><input id="mpn-${m.id}" inputmode="numeric" placeholder="${m.pin?'رقم سري محفوظ':'رقم سري جديد'}"></div><div class="row"><button class="sm" data-act="savemg" data-v="${m.id}">حفظ</button><button class="sm red" data-act="delmg" data-v="${m.id}">حذف</button></div></div>`).join('')||'<div class="muted">مفيش مديرين</div>'}</div></div>`;
+    <div class="card"><div class="list">${db.managers.map(m=>`<div style="flex-direction:column;align-items:stretch"><b>${esc(m.name)}</b><div class="row"><select id="mbr-${m.id}"><option value="">بدون فرع</option>${branchOpts(m.branchId)}</select><input id="mpn-${m.id}" inputmode="numeric" placeholder="${m.hasPin?'رقم سري محفوظ':'رقم سري جديد'}"></div><div class="row"><button class="sm" data-act="savemg" data-v="${m.id}">حفظ</button><button class="sm red" data-act="delmg" data-v="${m.id}">حذف</button></div></div>`).join('')||'<div class="muted">مفيش مديرين</div>'}</div></div>`;
   }
   if(ui.tab==='emp'){
     h+=`<div class="card"><div class="row"><h2 style="margin:0">الموظفين</h2><button class="sm" data-act="plus" data-v="emp" style="flex:none">+ موظف</button></div>${ui.show.emp?`<label>الاسم بالكامل</label><input id="en"><div class="row"><div><label>الكود (١ إلى ١٠٠٠)</label><input id="ec" inputmode="numeric"></div><div><label>الفرع</label><select id="eb">${branchOpts(null,lim)}</select></div></div>
     <label>أجر الساعة (ج)</label><input id="er" inputmode="decimal" value="23"><br><button data-act="addemp" style="width:100%">حفظ الموظف</button>`:''}</div>
-    <div class="card"><div class="list">${db.employees.filter(e=>!lim||e.branchId===lim).map(e=>`<div><span>${esc(e.name)} <span class="muted">كود ${esc(e.code)}</span><div class="muted">${esc((db.branches.find(b=>b.id===e.branchId)||{}).name||'')} · ${e.cred?'البصمة مفعلة':'البصمة مش مفعلة'}</div></span><button class="sm red" data-act="delemp" data-v="${e.id}">حذف</button></div>`).join('')||'<div class="muted">مفيش موظفين</div>'}</div></div>`;
+    <div class="card"><div class="list">${db.employees.filter(e=>!lim||e.branchId===lim).map(e=>`<div><span>${esc(e.name)} <span class="muted">كود ${esc(e.code)}</span><div class="muted">${esc((db.branches.find(b=>b.id===e.branchId)||{}).name||'')} · ${e.cred?'البصمة مفعلة':'البصمة مش مفعلة'} · ${e.bound?'مربوط بموبايل':'لسه مش مربوط'}</div></span><span style="display:flex;gap:6px">${e.bound?`<button class="sm" data-act="resetdev" data-v="${e.id}">فك ربط الموبايل</button>`:''}<button class="sm red" data-act="delemp" data-v="${e.id}">حذف</button></span></div>`).join('')||'<div class="muted">مفيش موظفين</div>'}</div></div>`;
   }
   if(ui.tab==='ded'){
     const es=db.employees.filter(e=>!lim||e.branchId===lim);
     const ids=es.map(e=>e.id);
     const ds=db.deductions.filter(d=>ids.includes(d.empId)).slice().reverse();
-    h+=`<div class="card"><h2>خصم جديد</h2><div class="muted">الخصم بيتسجل باسمك، والموظف بيشوفه. خصم التأخير بيتحسب لوحده.</div><label>كود الموظف</label><input id="dco" inputmode="numeric" placeholder="اكتب الكود وهيظهر الاسم"><label>الموظف (الاسم والكود)</label><select id="dem"><option value="">اختر</option>${es.map(e=>`<option value="${e.id}" data-code="${esc(e.code)}">${esc(e.code)} - ${esc(e.name)}</option>`).join('')}</select><label>السبب</label><select id="dsr"><option value="">اختر السبب</option>${REASONS.map(r=>`<option>${r}</option>`).join('')}</select><label>أو اكتب سبب تاني</label><input id="dre"><label>مدة الخصم</label><select id="dda">${DAYS.map(d=>`<option value="${d[0]}">${d[1]}</option>`).join('')}</select><br><br><button data-act="addded" style="width:100%">تسجيل الخصم</button></div>
+    h+=`<div class="card"><h2>خصم جديد</h2><div class="muted">الخصم بيتسجل باسمك، والموظف بيشوفه.</div><label>كود الموظف</label><input id="dco" inputmode="numeric" placeholder="اكتب الكود وهيظهر الاسم"><label>الموظف (الاسم والكود)</label><select id="dem"><option value="">اختر</option>${es.map(e=>`<option value="${e.id}" data-code="${esc(e.code)}">${esc(e.code)} - ${esc(e.name)}</option>`).join('')}</select><label>السبب</label><select id="dsr"><option value="">اختر السبب</option>${REASONS.map(r=>`<option>${r}</option>`).join('')}</select><label>أو اكتب سبب تاني</label><input id="dre"><label>مدة الخصم</label><select id="dda">${DAYS.map(d=>`<option value="${d[0]}">${d[1]}</option>`).join('')}</select><br><br><button data-act="addded" style="width:100%">تسجيل الخصم</button></div>
     <div class="card"><h2>الخصومات المسجلة</h2><div class="list">${ds.map(d=>`<div><span>${esc((db.employees.find(e=>e.id===d.empId)||{}).name)} · <b>${dayTxt(d.days)}</b><div class="muted">${esc(d.reason)}</div><div class="muted">بواسطة ${esc(d.by)} · ${AR(dkey(d.ts))} ${AR(hm(d.ts))}</div></span>${S.role==='admin'?`<button class="sm red" data-act="delded" data-v="${d.id}">حذف</button>`:''}</div>`).join('')||'<div class="muted">مفيش خصومات مسجلة</div>'}</div></div>`;
   }
   if(ui.tab==='rep'){
@@ -164,32 +168,33 @@ function exportXls(){
 }
 const A={
   xls(){if(S.role!=='admin')return;exportXls()},
-  elogin(){if(MODE!=='all'&&MODE!=='staff')return;const e=db.employees.find(x=>x.code===v('ecode').trim());if(!e)return say('الكود غلط','bad');ui.msg=null;setS({role:'employee',id:e.id})},
-  mlogin(){if(MODE!=='all'&&MODE!=='manager')return;const m=db.managers.find(x=>x.id===v('mname'));if(!m||!m.pin||m.pin!==v('mpin'))return say('الرقم السري غلط','bad');ui.msg=null;setS({role:'manager',branchId:m.branchId,mid:m.id,name:m.name})},
-  alogin(){if(MODE!=='all'&&MODE!=='owner')return;if(v('apin')!==db.adminPin)return say('الرقم السري غلط','bad');ui.msg=null;ui.tab='br';setS({role:'admin'})},
-  async enroll(){const e=db.employees.find(x=>x.id===S.id);try{await bioRegister(e);say('البصمة اتفعلت','ok')}catch(x){say('التفعيل فشل: '+(x.name||'')+'. جرب تاني.','bad')}},
+  async elogin(){if(MODE!=='all'&&MODE!=='staff')return;try{const j=await api('elogin',{code:v('ecode').trim()});ui.msg=null;await enter({role:'employee',id:j.id,token:j.token,name:j.name})}catch(e){say(e.message,'bad')}},
+  async mlogin(){if(MODE!=='all'&&MODE!=='manager')return;try{const j=await api('mlogin',{id:v('mname'),pin:v('mpin')});ui.msg=null;await enter({role:'manager',token:j.token,branchId:j.branchId,mid:j.id,name:j.name})}catch(e){say(e.message,'bad')}},
+  async alogin(){if(MODE!=='all'&&MODE!=='owner')return;try{const j=await api('alogin',{pin:v('apin')});ui.msg=null;ui.tab='br';await enter({role:'admin',token:j.token})}catch(e){say(e.message,'bad')}},
+  async enroll(){const e=db.employees.find(x=>x.id===S.id);try{await bioRegister(e);say('البصمة اتفعلت','ok')}catch(x){say('التفعيل فشل: '+(x.message||x.name||'')+'. جرب تاني.','bad')}},
   punch(){punch(db.employees.find(x=>x.id===S.id))},
-  tab(t){ui.tab=t.dataset.v;ui.msg=null;render()},
+  tab(t){ui.tab=t.dataset.v;ui.msg=null;render();pull().then(render).catch(()=>render())},
   async gps(){try{const c=await pos();$('#bla').value=c.latitude.toFixed(6);$('#blo').value=c.longitude.toFixed(6)}catch(e){say(e.message,'bad')}},
-  addbr(){const n=v('bn').trim(),la=parseFloat(v('bla')),lo=parseFloat(v('blo')),r=parseInt(v('br'))||100;if(!n)return say('اكتب اسم الفرع','bad');db.branches.push({id:uid(),name:n,lat:isNaN(la)?null:la,lon:isNaN(lo)?null:lo,radius:r});ui.show.br=false;save();say('اتضاف الفرع','ok')},
-  saverule(){const d=parseFloat(v('sdh'));if(!d)return say('ساعات يوم العمل غلط','bad');db.rule={start:v('sst')||'09:00',dayHours:d,perHour:parseFloat(v('sph')),partial:v('spa'),grace:parseInt(v('sgr'))||0};save();say('اتحفظت الإعدادات','ok')},
-  savebr(){const b=db.branches.find(x=>x.id===v('sbr'));if(!b)return say('اختار فرع','bad');const p=v('sbp');if(p==='')delete b.perHour;else b.perHour=parseFloat(p);save();say('اتحفظ للفرع','ok')},
-  savepin(){const p=v('spin').trim();if(p.length<4)return say('الرقم السري لازم ٤ أرقام على الأقل','bad');db.adminPin=p;save();say('اتغير الرقم السري','ok')},
+  async addbr(){const n=v('bn').trim();if(!n)return say('اكتب اسم الفرع','bad');ui.show.br=false;await run('addbr',{name:n,lat:v('bla'),lon:v('blo'),radius:v('br')},'اتضاف الفرع')},
+  async savepin(){const p=v('spin').trim();if(p.length<4)return say('الرقم السري لازم ٤ أرقام على الأقل','bad');await run('savepin',{pin:p},'اتغير الرقم السري')},
   plus(t){ui.show[t.dataset.v]=!ui.show[t.dataset.v];ui.msg=null;render()},
-  async setloc(t){const b=db.branches.find(x=>x.id===t.dataset.v);try{const c=await pos();b.lat=c.latitude;b.lon=c.longitude;save();say('اتحدد موقع '+b.name,'ok')}catch(e){say(e.message,'bad')}},
-  savemg(t){const m=db.managers.find(x=>x.id===t.dataset.v);m.branchId=v('mbr-'+m.id);const p=v('mpn-'+m.id).trim();if(p){if(p.length<4)return say('الرقم السري ٤ أرقام على الأقل','bad');m.pin=p}save();say('اتحفظ','ok')},
-  addded(){const e=db.employees.find(x=>x.id===v('dem'));const typed=v('dre').trim(),r=typed||v('dsr');const d=parseFloat(v('dda'));if(!e)return say('اختر الموظف','bad');if(!r)return say('اختر السبب أو اكتبه','bad');if(!(d>0))return say('اختر المدة','bad');if(S.role==='manager'&&e.branchId!==S.branchId)return say('مش مسموح','bad');db.deductions.push({id:uid(),empId:e.id,days:d,reason:r,by:S.role==='admin'?'صاحب المكان':S.name,ts:Date.now()});save();say('اتسجل الخصم: '+dayTxt(d)+' لـ '+e.name,'ok')},
-  delded(t){if(S.role!=='admin')return;db.deductions=db.deductions.filter(d=>d.id!==t.dataset.v);save();render()},
-  delbr(t){db.branches=db.branches.filter(b=>b.id!==t.dataset.v);save();render()},
-  addmg(){const n=v('mn').trim(),b=v('mb'),p=v('mp').trim();if(!n||!p)return say('كمل بيانات المدير','bad');db.managers.push({id:uid(),name:n,branchId:b,pin:p});ui.show.mg=false;save();say('اتضاف المدير','ok')},
-  delmg(t){db.managers=db.managers.filter(b=>b.id!==t.dataset.v);save();render()},
-  addemp(){const n=v('en').trim(),c=v('ec').trim(),b=v('eb');if(!n||!c||!b)return say('الاسم والكود والفرع مطلوبين','bad');const cn=Number(c);if(!Number.isInteger(cn)||cn<1||cn>1000)return say('الكود لازم يكون رقم من ١ إلى ١٠٠٠','bad');if(db.employees.some(e=>e.code===c))return say('الكود ده مستخدم','bad');db.employees.push({id:uid(),name:n,code:c,branchId:b,rate:parseFloat(v('er'))||0,cred:null});ui.show.emp=false;save();say('اتضاف الموظف','ok')},
-  delemp(t){db.employees=db.employees.filter(b=>b.id!==t.dataset.v);save();render()}
+  async setloc(t){const b=db.branches.find(x=>x.id===t.dataset.v);try{const c=await pos();await run('setloc',{id:b.id,lat:c.latitude,lon:c.longitude},'اتحدد موقع '+b.name)}catch(e){say(e.message,'bad')}},
+  async savemg(t){const id=t.dataset.v,p=v('mpn-'+id).trim();if(p&&p.length<4)return say('الرقم السري ٤ أرقام على الأقل','bad');await run('savemg',{id,branch:v('mbr-'+id),pin:p},'اتحفظ')},
+  async addded(){const e=db.employees.find(x=>x.id===v('dem'));const typed=v('dre').trim(),r=typed||v('dsr');const d=parseFloat(v('dda'));if(!e)return say('اختر الموظف','bad');if(!r)return say('اختر السبب أو اكتبه','bad');if(!(d>0))return say('اختر المدة','bad');await run('addded',{emp:e.id,days:d,reason:r},'اتسجل الخصم: '+dayTxt(d)+' لـ '+e.name)},
+  async delded(t){if(S.role!=='admin')return;await run('delded',{id:t.dataset.v},'اتحذف')},
+  async delbr(t){if(!confirm('حذف الفرع؟'))return;await run('delbr',{id:t.dataset.v},'اتحذف')},
+  async addmg(){const n=v('mn').trim(),p=v('mp').trim();if(!n||p.length<4)return say('كمل بيانات المدير (الرقم السري ٤ أرقام على الأقل)','bad');ui.show.mg=false;await run('addmg',{name:n,branch:v('mb'),pin:p},'اتضاف المدير')},
+  async delmg(t){if(!confirm('حذف المدير؟'))return;await run('delmg',{id:t.dataset.v},'اتحذف')},
+  async addemp(){const n=v('en').trim(),c=v('ec').trim(),b=v('eb');if(!n||!c||!b)return say('الاسم والكود والفرع مطلوبين','bad');ui.show.emp=false;await run('addemp',{name:n,code:c,branch:b,rate:v('er')},'اتضاف الموظف')},
+  async delemp(t){if(!confirm('حذف الموظف وكل سجلاته؟'))return;await run('delemp',{id:t.dataset.v},'اتحذف')},
+  async resetdev(t){const e=db.employees.find(x=>x.id===t.dataset.v);if(!confirm('فك ربط موبايل '+(e?e.name:'')+'؟ هيقدر يدخل من موبايل جديد.'))return;await run('resetdev',{id:t.dataset.v},'اتفك الربط. الموظف يقدر يدخل من موبايله الجديد.')}
 };
 document.addEventListener('click',e=>{const t=e.target.closest('[data-act]');if(t&&A[t.dataset.act])A[t.dataset.act](t)});
 document.addEventListener('input',e=>{if(e.target.id==='dco'){const c=e.target.value.trim();const o=[...document.querySelectorAll('#dem option')].find(x=>x.dataset.code===c);document.querySelector('#dem').value=o?o.value:'';}});
 document.addEventListener('change',e=>{if(e.target.id==='dem'){const o=e.target.selectedOptions[0];if(o&&o.dataset.code)document.querySelector('#dco').value=o.dataset.code}});
 document.addEventListener('change',e=>{if(e.target.id==='dfrom'&&e.target.value){ui.from=e.target.value;if(ui.to<ui.from)ui.to=ui.from;render()}if(e.target.id==='dto'&&e.target.value){ui.to=e.target.value;if(ui.from>ui.to)ui.from=ui.to;render()}if(e.target.id==='rbr'){ui.rb=e.target.value||null;render()}});
-$('#logout').onclick=()=>{ui.msg=null;setS({role:null})};
+$('#logout').onclick=()=>{ui.msg=null;setS({role:null});loadMg().then(render)};
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
 render();
+if(S.role&&S.token){pull().then(render).catch(e=>{say(e.message,'bad')})}else{loadMg().then(render)}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.token)pull().then(render).catch(()=>render())});
