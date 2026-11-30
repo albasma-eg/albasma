@@ -12,7 +12,7 @@ async function api(a,x={}){let r;try{r=await fetch(SB+'/rest/v1/rpc/api',{method
   return j}
 async function pull(){const j=await api('snap');db={branches:j.branches,managers:j.managers,employees:j.employees,logs:j.logs,deductions:j.deductions,rule:{}}}
 async function loadMg(){try{MG=await api('mlist')}catch(e){}}
-let S=JSON.parse(sessionStorage.getItem('attend.s')||'{"role":null}');{const M0=window.MODE,need={staff:'employee',manager:'manager',owner:'admin'}[M0];if(need&&S.role&&S.role!==need)S={role:null}}
+let S=JSON.parse(sessionStorage.getItem('attend.s')||'{"role":null}');{const M0=window.MODE,need={staff:'employee',manager:'manager',owner:'admin'}[M0];if(need&&S.role&&S.role!==need&&!(need==='manager'&&S.fromMgr))S={role:null}}
 const setS=o=>{S=o;sessionStorage.setItem('attend.s',JSON.stringify(S));if(!o.role){db={branches:[],managers:[],employees:[],logs:[],deductions:[],rule:{}}}render()};
 async function enter(o){S=o;sessionStorage.setItem('attend.s',JSON.stringify(S));try{await pull()}catch(e){return say(e.message,'bad')}render()}
 async function run(a,x,ok){try{await api(a,x);await pull();ui.msg=null;say(ok,'ok')}catch(e){say(e.message,'bad')}}
@@ -96,7 +96,7 @@ function viewEmp(){
   const e=db.employees.find(x=>x.id===S.id);if(!e)return '<div class="msg bad">الموظف مش موجود</div>';
   const br=db.branches.find(b=>b.id===e.branchId);const st=todayState(e.id);
   const mine=db.logs.filter(l=>l.empId===e.id).slice(-6).reverse();
-  return `<div class="card status"><div class="muted">أهلا</div><b>${esc(e.name)}</b><div class="muted">${br?esc(br.name):'بدون فرع'}</div><div style="margin-top:8px">${st==='in'?'🟢 إنت حاضر دلوقتي':'⚪ لسه ماسجلتش حضور'}</div></div>
+  return (S.fromMgr?`<button class="sec" data-act="backMgr" style="width:100%;margin-bottom:10px">⬅ رجوع للوحة المدير</button>`:'')+`<div class="card status"><div class="muted">أهلا</div><b>${esc(e.name)}</b><div class="muted">${br?esc(br.name):'بدون فرع'}</div><div style="margin-top:8px">${st==='in'?'🟢 إنت حاضر دلوقتي':'⚪ لسه ماسجلتش حضور'}</div></div>
   ${e.cred||!canBio()?'':`<div class="card"><div class="msg info">فعّل البصمة مرة واحدة على موبايلك.</div><button data-act="enroll" style="width:100%">تفعيل البصمة</button></div>`}
   ${canBio()?'':`<div class="msg info">وضع التجربة: البصمة بتشتغل بس لما الموقع يتفتح على موبايل بـ https.</div>`}
   <button class="big ${st==='in'?'red':''}" data-act="punch">${st==='in'?'تسجيل انصراف':'تسجيل حضور'}</button>
@@ -106,9 +106,9 @@ function viewEmp(){
 }
 function viewAdmin(){
   const lim=S.role==='manager'?(S.branchId||'none'):null;
-  const tabs=lim?[['emp','الموظفين'],['ded','الخصم'],['log','السجل']]:[['br','الفروع'],['emp','الموظفين'],['mg','المديرين'],['ded','الخصم'],['rep','التقارير'],['log','السجل'],['set','الإعدادات']];
+  const tabs=lim?[['emp','الموظفين'],['ded','الخصم'],['log','السجل'],['me','بصمتي']]:[['br','الفروع'],['emp','الموظفين'],['mg','المديرين'],['ded','الخصم'],['rep','التقارير'],['log','السجل'],['set','الإعدادات']];
   if(!tabs.some(t=>t[0]===ui.tab))ui.tab=tabs[0][0];
-  let h=`<div class="tabs">${tabs.map(t=>`<button class="${ui.tab===t[0]?'on':''}" data-act="tab" data-v="${t[0]}">${t[1]}</button>`).join('')}</div>`;
+  let h=`<div class="tabs">${tabs.map(t=>`<button class="${ui.tab===t[0]?'on':''}" data-act="${t[0]==='me'?'goMe':'tab'}" data-v="${t[0]}">${t[1]}</button>`).join('')}</div>`;
   if(ui.tab==='br'){
     h+=`<div class="card"><div class="row"><h2 style="margin:0">الفروع (${AR(db.branches.length)})</h2><button class="sm" data-act="plus" data-v="br" style="flex:none">+ فرع</button></div>${ui.show.br?`<label>اسم الفرع</label><input id="bn"><div class="row"><div><label>خط العرض</label><input id="bla" inputmode="decimal"></div><div><label>خط الطول</label><input id="blo" inputmode="decimal"></div></div><label>نطاق الحضور (متر)</label><input id="br" inputmode="numeric" value="100"><br><br><div class="row"><button class="sec" data-act="gps">استخدم موقعي الحالي</button><button data-act="addbr">حفظ الفرع</button></div>`:''}</div>
     <div class="card"><div class="list">${db.branches.map(b=>`<div><span>${esc(b.name)}<div class="muted">${AR(b.radius)} متر · ${b.lat==null?'⚠️ الموقع لسه مش متحدد':'📍 الموقع متحدد'}</div></span><span style="display:flex;gap:6px"><button class="sm" data-act="setloc" data-v="${b.id}">حدد موقعي هنا</button><button class="sm red" data-act="delbr" data-v="${b.id}">حذف</button></span></div>`).join('')||'<div class="muted">مفيش فروع لسه</div>'}</div></div>`;
@@ -119,7 +119,7 @@ function viewAdmin(){
   }
   if(ui.tab==='mg'){
     h+=`<div class="card"><div class="row"><h2 style="margin:0">المديرين (${AR(db.managers.length)})</h2><button class="sm" data-act="plus" data-v="mg" style="flex:none">+ مدير</button></div>${ui.show.mg?`<label>الاسم</label><input id="mn"><label>الفرع</label><select id="mb">${branchOpts()}</select><label>رقم سري</label><input id="mp" inputmode="numeric"><br><br><button data-act="addmg" style="width:100%">حفظ المدير</button>`:''}</div>
-    <div class="card"><div class="list">${db.managers.map(m=>`<div style="flex-direction:column;align-items:stretch"><b>${esc(m.name)}</b><div class="row"><select id="mbr-${m.id}"><option value="">بدون فرع</option>${branchOpts(m.branchId)}</select><input id="mpn-${m.id}" inputmode="numeric" placeholder="${m.hasPin?'رقم سري محفوظ':'رقم سري جديد'}"></div><div class="row"><button class="sm" data-act="savemg" data-v="${m.id}">حفظ</button><button class="sm red" data-act="delmg" data-v="${m.id}">حذف</button></div></div>`).join('')||'<div class="muted">مفيش مديرين</div>'}</div></div>`;
+    <div class="card"><div class="list">${db.managers.map(m=>`<div style="flex-direction:column;align-items:stretch"><b>${esc(m.name)}</b><div class="row"><select id="mbr-${m.id}"><option value="">بدون فرع</option>${branchOpts(m.branchId)}</select><input id="mpn-${m.id}" inputmode="numeric" placeholder="${m.hasPin?'رقم سري محفوظ':'رقم سري جديد'}"></div><div class="row"><input id="mec-${m.id}" inputmode="numeric" placeholder="كود بصمته كموظف" value="${esc(m.empCode||'')}"></div><div class="row"><button class="sm" data-act="savemg" data-v="${m.id}">حفظ</button><button class="sm red" data-act="delmg" data-v="${m.id}">حذف</button></div></div>`).join('')||'<div class="muted">مفيش مديرين</div>'}</div></div>`;
   }
   if(ui.tab==='emp'){
     h+=`<div class="card"><div class="row"><h2 style="margin:0">الموظفين</h2><button class="sm" data-act="plus" data-v="emp" style="flex:none">+ موظف</button></div>${ui.show.emp?`<label>الاسم بالكامل</label><input id="en"><div class="row"><div><label>الكود (١ إلى ١٠٠٠)</label><input id="ec" inputmode="numeric"></div><div><label>الفرع</label><select id="eb">${branchOpts(null,lim)}</select></div></div>
@@ -174,12 +174,14 @@ const A={
   async enroll(){const e=db.employees.find(x=>x.id===S.id);try{await bioRegister(e);say('البصمة اتفعلت','ok')}catch(x){say('التفعيل فشل: '+(x.message||x.name||'')+'. جرب تاني.','bad')}},
   punch(){punch(db.employees.find(x=>x.id===S.id))},
   tab(t){ui.tab=t.dataset.v;ui.msg=null;render();pull().then(render).catch(()=>render())},
+  async goMe(){try{const j=await api('melogin');sessionStorage.setItem('attend.mgr',JSON.stringify(S));ui.msg=null;await enter({role:'employee',id:j.id,token:j.token,name:j.name,fromMgr:true})}catch(e){say(e.message,'bad')}},
+  async backMgr(){try{S=JSON.parse(sessionStorage.getItem('attend.mgr')||'null')||{role:null};sessionStorage.setItem('attend.s',JSON.stringify(S));sessionStorage.removeItem('attend.mgr');ui.tab='emp';ui.msg=null;await pull();render()}catch(e){say(e.message,'bad')}},
   async gps(){try{const c=await pos();$('#bla').value=c.latitude.toFixed(6);$('#blo').value=c.longitude.toFixed(6)}catch(e){say(e.message,'bad')}},
   async addbr(){const n=v('bn').trim();if(!n)return say('اكتب اسم الفرع','bad');ui.show.br=false;await run('addbr',{name:n,lat:v('bla'),lon:v('blo'),radius:v('br')},'اتضاف الفرع')},
   async savepin(){const p=v('spin').trim();if(p.length<4)return say('الرقم السري لازم ٤ أرقام على الأقل','bad');await run('savepin',{pin:p},'اتغير الرقم السري')},
   plus(t){ui.show[t.dataset.v]=!ui.show[t.dataset.v];ui.msg=null;render()},
   async setloc(t){const b=db.branches.find(x=>x.id===t.dataset.v);try{const c=await pos();await run('setloc',{id:b.id,lat:c.latitude,lon:c.longitude},'اتحدد موقع '+b.name)}catch(e){say(e.message,'bad')}},
-  async savemg(t){const id=t.dataset.v,p=v('mpn-'+id).trim();if(p&&p.length<4)return say('الرقم السري ٤ أرقام على الأقل','bad');await run('savemg',{id,branch:v('mbr-'+id),pin:p},'اتحفظ')},
+  async savemg(t){const id=t.dataset.v,p=v('mpn-'+id).trim();if(p&&p.length<4)return say('الرقم السري ٤ أرقام على الأقل','bad');await run('savemg',{id,branch:v('mbr-'+id),pin:p,empcode:v('mec-'+id)},'اتحفظ')},
   async addded(){const e=db.employees.find(x=>x.id===v('dem'));const typed=v('dre').trim(),r=typed||v('dsr');const d=parseFloat(v('dda'));if(!e)return say('اختر الموظف','bad');if(!r)return say('اختر السبب أو اكتبه','bad');if(!(d>0))return say('اختر المدة','bad');await run('addded',{emp:e.id,days:d,reason:r},'اتسجل الخصم: '+dayTxt(d)+' لـ '+e.name)},
   async delded(t){if(S.role!=='admin')return;await run('delded',{id:t.dataset.v},'اتحذف')},
   async delbr(t){if(!confirm('حذف الفرع؟'))return;await run('delbr',{id:t.dataset.v},'اتحذف')},
