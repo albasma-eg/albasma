@@ -79,7 +79,7 @@ const MODE=window.MODE||'all';
 function viewLogin(){
   const E=`<div class="card"><h2>دخول الموظف</h2><label>كود الموظف</label><input id="ecode" inputmode="numeric" placeholder="مثال: 101"><br><br><button data-act="elogin" style="width:100%">دخول</button></div>`;
   const M=`<div class="card"><h2>دخول المدير</h2><label>الفرع / المدير</label><select id="mname"><option value="">اختر</option>${MG.map(m=>`<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select><label>الرقم السري</label><input id="mpin" type="password" inputmode="numeric"><br><br><button class="sec" data-act="mlogin" style="width:100%">دخول كمدير</button></div>`;
-  const O=`<div class="card"><h2>دخول صاحب المكان</h2><label>الرقم السري</label><input id="apin" type="password" inputmode="numeric" placeholder="التجريبي: 1234"><br><br><button class="sec" data-act="alogin" style="width:100%">دخول كأدمن</button></div>`;
+  const O=`<div class="card"><h2>دخول صاحب المكان</h2><label>الرقم السري</label><input id="apin" type="password" inputmode="numeric"><br><br><button class="sec" data-act="alogin" style="width:100%">دخول كأدمن</button></div>`;
   return MODE==='staff'?E:MODE==='manager'?M:MODE==='owner'?O:E+M+O;
 }
 function empOt(e){const ds=dayStats(e.id),ks=Object.keys(ds).sort().reverse();let tot=0;ks.forEach(k=>{if(k.slice(0,7)===dkey(Date.now()).slice(0,7))tot+=otOf(ds[k])});
