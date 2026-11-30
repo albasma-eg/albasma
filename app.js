@@ -119,7 +119,7 @@ function viewAdmin(){
   }
   if(ui.tab==='emp'){
     h+=`<div class="card"><div class="row"><h2 style="margin:0">الموظفين</h2><button class="sm" data-act="plus" data-v="emp" style="flex:none">+ موظف</button></div>${ui.show.emp?`<label>الاسم بالكامل</label><input id="en"><div class="row"><div><label>الكود (١ إلى ١٠٠٠)</label><input id="ec" inputmode="numeric"></div><div><label>الفرع</label><select id="eb">${branchOpts(null,lim)}</select></div></div>
-    <label>أجر الساعة (ج)</label><input id="er" inputmode="decimal" value="30"><br><button data-act="addemp" style="width:100%">حفظ الموظف</button>`:''}</div>
+    <label>أجر الساعة (ج)</label><input id="er" inputmode="decimal" value="23"><br><button data-act="addemp" style="width:100%">حفظ الموظف</button>`:''}</div>
     <div class="card"><div class="list">${db.employees.filter(e=>!lim||e.branchId===lim).map(e=>`<div><span>${esc(e.name)} <span class="muted">كود ${esc(e.code)}</span><div class="muted">${esc((db.branches.find(b=>b.id===e.branchId)||{}).name||'')} · ${e.cred?'البصمة مفعلة':'البصمة مش مفعلة'}</div></span><button class="sm red" data-act="delemp" data-v="${e.id}">حذف</button></div>`).join('')||'<div class="muted">مفيش موظفين</div>'}</div></div>`;
   }
   if(ui.tab==='ded'){
