@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f766e">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
+<title>البصمة</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;background:#f3f5f4;color:#14201d;-webkit-tap-highlight-color:transparent}
+header{background:#0f766e;color:#fff;padding:14px 16px;display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;z-index:5}
+header h1{font-size:18px;margin:0}
+main{max-width:640px;margin:0 auto;padding:14px 14px 90px}
+.card{background:#fff;border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 1px 3px #0001}
+h2{font-size:16px;margin:0 0 10px}
+label{display:block;font-size:13px;color:#4b5b57;margin:8px 0 3px}
+input,select{width:100%;padding:11px;border:1px solid #cdd6d3;border-radius:10px;font-size:16px;background:#fff;font-family:inherit}
+button{font-family:inherit;border:0;border-radius:12px;padding:12px 16px;font-size:16px;background:#0f766e;color:#fff;cursor:pointer}
+button.sec{background:#e3ebe8;color:#14201d}
+button.red{background:#b42318}
+button.sm{padding:6px 10px;font-size:13px;border-radius:8px}
+button.big{width:100%;padding:22px;font-size:22px;border-radius:18px}
+.row{display:flex;gap:8px;align-items:center}
+.row>*{flex:1}
+.tabs{display:flex;gap:6px;overflow-x:auto;margin-bottom:12px}
+.tabs button{flex:none;background:#e3ebe8;color:#14201d;padding:9px 14px;font-size:14px}
+.tabs button.on{background:#0f766e;color:#fff}
+.msg{padding:10px 12px;border-radius:10px;margin:10px 0;font-size:15px}
+.ok{background:#dcfce7;color:#14532d}.bad{background:#fee2e2;color:#7f1d1d}.info{background:#e0f2fe;color:#0c4a6e}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{padding:7px 4px;border-bottom:1px solid #e5ebe9;text-align:right}
+.list>div{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid #eef2f1;gap:8px}
+.muted{color:#6b7b77;font-size:12px}
+.status{text-align:center;padding:10px}
+.status b{font-size:20px}
+.scroll{overflow-x:auto}
+</style>
+</head>
+<body>
+<header><h1 id="title">البصمة</h1><button class="sec sm" id="logout" style="display:none">خروج</button></header>
+<main id="app"></main>
+<script src="app.js"></script>
+</body>
+</html>
