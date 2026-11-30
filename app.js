@@ -128,8 +128,8 @@ function viewAdmin(){
     <div class="card"><h2>الخصومات المسجلة</h2><div class="list">${ds.map(d=>`<div><span>${esc((db.employees.find(e=>e.id===d.empId)||{}).name)} · <b>${dayTxt(d.days)}</b><div class="muted">${esc(d.reason)}</div><div class="muted">بواسطة ${esc(d.by)} · ${AR(dkey(d.ts))} ${AR(hm(d.ts))}</div></span>${S.role==='admin'?`<button class="sm red" data-act="delded" data-v="${d.id}">حذف</button>`:''}</div>`).join('')||'<div class="muted">مفيش خصومات مسجلة</div>'}</div></div>`;
   }
   if(ui.tab==='rep'){
-    const r=report(ui.month,lim);
-    h+=`<div class="card"><h2>تقرير الشهر</h2><input type="month" id="mon" value="${ui.month}"><div class="scroll" style="margin-top:10px"><table><tr><th>الموظف</th><th>أيام</th><th>ساعات</th><th>تأخير</th><th>خصم تأخير</th><th>خصم يدوي</th><th>إجمالي الخصم</th></tr>${r.map(x=>`<tr><td>${esc(x.e.name)}</td><td>${AR(x.days)}</td><td>${AR(x.hrs.toFixed(1))}</td><td>${AR(x.late)} د</td><td>${dayTxt(x.auto)}</td><td>${dayTxt(x.man)}</td><td><b>${dayTxt(x.tot)}</b></td></tr>`).join('')||'<tr><td colspan="7" class="muted">مفيش بيانات</td></tr>'}</table></div></div>`;
+    const fb=lim||ui.rb||null;const r=report(ui.month,fb);
+    h+=`<div class="card"><h2>تقرير الشهر</h2><input type="month" id="mon" value="${ui.month}">${lim?'':`<select id="rbr" style="margin-top:8px"><option value="">كل الفروع</option>${branchOpts(ui.rb)}</select>`}<button data-act="xls" style="margin-top:8px;width:100%">⬇ تصدير إلى Excel</button><div class="scroll" style="margin-top:10px"><table><tr><th>الموظف</th><th>أيام</th><th>ساعات</th><th>تأخير</th><th>خصم تأخير</th><th>خصم يدوي</th><th>إجمالي الخصم</th></tr>${r.map(x=>`<tr><td>${esc(x.e.name)}</td><td>${AR(x.days)}</td><td>${AR(x.hrs.toFixed(1))}</td><td>${AR(x.late)} د</td><td>${dayTxt(x.auto)}</td><td>${dayTxt(x.man)}</td><td><b>${dayTxt(x.tot)}</b></td></tr>`).join('')||'<tr><td colspan="7" class="muted">مفيش بيانات</td></tr>'}</table></div></div>`;
   }
   if(ui.tab==='log'){
     const l=db.logs.filter(x=>{const e=db.employees.find(e=>e.id===x.empId);return e&&(!lim||e.branchId===lim)}).slice(-40).reverse();
@@ -145,7 +145,23 @@ function render(){
   $('#app').innerHTML=(ui.msg?`<div class="msg ${ui.msg.k}">${esc(ui.msg.t)}</div>`:'')+body;
 }
 const v=id=>($('#'+id)||{}).value||'';
+function exportXls(){
+  const lim=S.role==='manager'?(S.branchId||'none'):null,fb=lim||ui.rb||null,m=ui.month;
+  const r=report(m,fb),bn=id=>(db.branches.find(b=>b.id===id)||{}).name||'';
+  const dn=x=>Math.round(x*100)/100,c=v=>'<td>'+esc(v)+'</td>';
+  let t='<table border="1"><tr><th colspan="9">ملخص شهر '+m+(fb?' - '+esc(bn(fb)):' - كل الفروع')+'</th></tr><tr><th>كود الموظف</th><th>الاسم</th><th>الفرع</th><th>أيام الحضور</th><th>ساعات العمل</th><th>دقائق التأخير</th><th>خصم التأخير (أيام)</th><th>خصم يدوي (أيام)</th><th>إجمالي الخصم (أيام)</th></tr>';
+  r.forEach(x=>{t+='<tr>'+c(x.e.code)+c(x.e.name)+c(bn(x.e.branchId))+c(x.days)+c(dn(x.hrs))+c(x.late)+c(dn(x.auto))+c(dn(x.man))+c(dn(x.tot))+'</tr>'});
+  t+='</table><br><table border="1"><tr><th colspan="7">سجل الحضور والانصراف</th></tr><tr><th>كود الموظف</th><th>الاسم</th><th>الفرع</th><th>التاريخ</th><th>الوقت</th><th>النوع</th><th>دقائق التأخير</th></tr>';
+  db.logs.filter(l=>dkey(l.ts).startsWith(m)).sort((a,b)=>a.ts-b.ts).forEach(l=>{const e=db.employees.find(e=>e.id===l.empId);if(!e||(fb&&e.branchId!==fb))return;t+='<tr>'+c(e.code)+c(e.name)+c(bn(e.branchId))+c(dkey(l.ts))+c(hm(l.ts))+c(l.type==='in'?'حضور':'انصراف')+c(l.type==='in'?(l.late||0):'')+'</tr>'});
+  t+='</table><br><table border="1"><tr><th colspan="6">الخصومات اليدوية</th></tr><tr><th>كود الموظف</th><th>الاسم</th><th>التاريخ</th><th>الأيام</th><th>السبب</th><th>بواسطة</th></tr>';
+  db.deductions.filter(d=>dkey(d.ts).startsWith(m)).forEach(d=>{const e=db.employees.find(e=>e.id===d.empId);if(!e||(fb&&e.branchId!==fb))return;t+='<tr>'+c(e.code)+c(e.name)+c(dkey(d.ts))+c(d.days)+c(d.reason)+c(d.by)+'</tr>'});
+  t+='</table>';
+  const html='<html dir="rtl" xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="utf-8"></head><body>'+t+'</body></html>';
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+html],{type:'application/vnd.ms-excel;charset=utf-8'}));
+  a.download='attendance-'+m+(fb?'-'+bn(fb):'')+'.xls';document.body.appendChild(a);a.click();a.remove();
+}
 const A={
+  xls(){exportXls()},
   elogin(){const e=db.employees.find(x=>x.code===v('ecode').trim());if(!e)return say('الكود غلط','bad');ui.msg=null;setS({role:'employee',id:e.id})},
   mlogin(){const m=db.managers.find(x=>x.id===v('mname'));if(!m||!m.pin||m.pin!==v('mpin'))return say('الرقم السري غلط','bad');ui.msg=null;setS({role:'manager',branchId:m.branchId,mid:m.id,name:m.name})},
   alogin(){if(v('apin')!==db.adminPin)return say('الرقم السري غلط','bad');ui.msg=null;ui.tab='br';setS({role:'admin'})},
@@ -171,7 +187,7 @@ const A={
 document.addEventListener('click',e=>{const t=e.target.closest('[data-act]');if(t&&A[t.dataset.act])A[t.dataset.act](t)});
 document.addEventListener('input',e=>{if(e.target.id==='dco'){const c=e.target.value.trim();const o=[...document.querySelectorAll('#dem option')].find(x=>x.dataset.code===c);document.querySelector('#dem').value=o?o.value:'';}});
 document.addEventListener('change',e=>{if(e.target.id==='dem'){const o=e.target.selectedOptions[0];if(o&&o.dataset.code)document.querySelector('#dco').value=o.dataset.code}});
-document.addEventListener('change',e=>{if(e.target.id==='mon'){ui.month=e.target.value;render()}});
+document.addEventListener('change',e=>{if(e.target.id==='mon'){ui.month=e.target.value;render()}if(e.target.id==='rbr'){ui.rb=e.target.value||null;render()}});
 $('#logout').onclick=()=>{ui.msg=null;setS({role:null})};
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
 render();
