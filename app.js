@@ -28,6 +28,10 @@ function dist(a,b,c,d){const R=6371000,r=x=>x*Math.PI/180,dl=r(c-a),dn=r(d-b);co
 function pos(){return new Promise((ok,no)=>{if(!navigator.geolocation)return no(new Error('الموبايل مش بيدعم تحديد الموقع'));navigator.geolocation.getCurrentPosition(p=>ok(p.coords),e=>no(new Error(e.code==1?'لازم تسمح بالوصول للموقع':'مقدرتش أحدد موقعك، جرب تاني')),{enableHighAccuracy:true,timeout:15000,maximumAge:0})})}
 const b64=b=>btoa(String.fromCharCode(...new Uint8Array(b)));
 const unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const VPUB='BKa7vz9XLZ7eX6DC1CZcabgED5Ut54HM4APqTTSvCQ_laObrLz0WEjsNXxurBT-cdVpmyitAISQ7KxIcHI-MG2c';
+const unb64u=s=>{s=s.replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';return unb64(s)};
+const pushOK=()=>'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
+async function pushState(){try{if(!pushOK())return 'no';if(Notification.permission==='denied')return 'denied';const r=await navigator.serviceWorker.getRegistration();const sub=r&&await r.pushManager.getSubscription();return sub&&Notification.permission==='granted'?'on':'off'}catch(e){return 'no'}}
 const canBio=()=>window.PublicKeyCredential&&window.isSecureContext;
 async function bioRegister(emp){
   const cred=await navigator.credentials.create({publicKey:{challenge:crypto.getRandomValues(new Uint8Array(32)),rp:{name:'البصمة'},user:{id:new TextEncoder().encode(emp.id),name:emp.code,displayName:emp.name},pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],authenticatorSelection:{authenticatorAttachment:'platform',userVerification:'required',residentKey:'discouraged'},timeout:60000}});
@@ -92,6 +96,14 @@ function empDed(e){
   const tot=items.reduce((a,x)=>a+x.days,0);
   return `<div class="card" style="margin-top:12px"><h2>خصوماتي هذا الشهر: ${dayTxt(tot)}</h2><div class="list">${items.map(x=>`<div><span><b>${dayTxt(x.days)}</b> · ${esc(x.reason)}<div class="muted">${x.by==='تلقائي'?'تلقائي':'بواسطة '+esc(x.by)} · ${AR(dkey(x.ts))}</div></span></div>`).join('')||'<div class="muted">مفيش خصومات</div>'}</div></div>`;
 }
+function pushCard(){
+  const st=ui.push;if(!st||st==='chk')return '';
+  const how='<div class="muted" style="margin-top:8px">على الآيفون: افتح الموقع في Safari، اضغط زر المشاركة، ثم "إضافة إلى الشاشة الرئيسية"، وافتح البصمة من الأيقونة، وبعدها اضغط تفعيل التنبيهات. على الأندرويد: اضغط تفعيل التنبيهات ووافق على الإذن.</div>';
+  if(st==='on')return `<div class="card" style="margin-top:12px"><h2>🔔 التنبيهات شغالة</h2><div class="muted">هيجيلك تنبيه ١٠ ص و٣ م لو لسه ماسجلتش حضور، و٧ م و١٢ بالليل لو لسه ماسجلتش انصراف.</div><br><button class="sec" data-act="disablePush" style="width:100%">إيقاف التنبيهات</button></div>`;
+  if(st==='denied')return `<div class="card" style="margin-top:12px"><h2>🔕 التنبيهات متقفلة</h2><div class="muted">اسمح بالتنبيهات للبصمة من إعدادات الموبايل أو المتصفح، وبعدها افتح الصفحة تاني.</div></div>`;
+  if(st==='no')return `<div class="card" style="margin-top:12px"><h2>🔔 تنبيهات الحضور والانصراف</h2><div class="muted">التنبيهات مش متاحة في الصفحة دي.</div>${how}</div>`;
+  return `<div class="card" style="margin-top:12px"><h2>🔔 تنبيهات الحضور والانصراف</h2><div class="muted">هنفكرك بالحضور والانصراف على الموبايل.</div><br><button data-act="enablePush" style="width:100%">تفعيل التنبيهات</button>${how}</div>`;
+}
 function viewEmp(){
   const e=db.employees.find(x=>x.id===S.id);if(!e)return '<div class="msg bad">الموظف مش موجود</div>';
   const br=db.branches.find(b=>b.id===e.branchId);const st=todayState(e.id);
@@ -100,6 +112,7 @@ function viewEmp(){
   ${e.cred||!canBio()?'':`<div class="card"><div class="msg info">فعّل البصمة مرة واحدة على موبايلك.</div><button data-act="enroll" style="width:100%">تفعيل البصمة</button></div>`}
   ${canBio()?'':`<div class="msg info">وضع التجربة: البصمة بتشتغل بس لما الموقع يتفتح على موبايل بـ https.</div>`}
   <button class="big ${st==='in'?'red':''}" data-act="punch">${st==='in'?'تسجيل انصراف':'تسجيل حضور'}</button>
+  ${pushCard()}
   ${empOt(e)}
   ${empDed(e)}
   <div class="card" style="margin-top:12px"><h2>آخر التسجيلات</h2><div class="list">${mine.map(l=>`<div><span>${l.type==='in'?'حضور':'انصراف'} · ${AR(dkey(l.ts))} ${AR(hm(l.ts))}</span></div>`).join('')||'<div class="muted">مفيش تسجيلات</div>'}</div></div>`;
@@ -147,6 +160,8 @@ function render(){
   const roleName={employee:'موظف',manager:'مدير فرع',admin:'صاحب المكان'}[S.role];
   $('#title').textContent='البصمة'+(roleName?' · '+roleName:'');
   $('#logout').style.display=S.role?'':'none';
+  if(S.role==='employee'&&!ui.push){ui.push='chk';pushState().then(x=>{ui.push=x;render()})}
+  if(S.role!=='employee')ui.push=null;
   const body=!S.role?viewLogin():S.role==='employee'?viewEmp():viewAdmin();
   $('#app').innerHTML=(ui.msg?`<div class="msg ${ui.msg.k}">${esc(ui.msg.t)}</div>`:'')+body;
 }
@@ -176,6 +191,10 @@ const A={
   tab(t){ui.tab=t.dataset.v;ui.msg=null;render();pull().then(render).catch(()=>render())},
   async goMe(){try{const j=await api('melogin');sessionStorage.setItem('attend.mgr',JSON.stringify(S));ui.msg=null;await enter({role:'employee',id:j.id,token:j.token,name:j.name,fromMgr:true})}catch(e){say(e.message,'bad')}},
   async backMgr(){try{S=JSON.parse(sessionStorage.getItem('attend.mgr')||'null')||{role:null};sessionStorage.setItem('attend.s',JSON.stringify(S));sessionStorage.removeItem('attend.mgr');ui.tab='emp';ui.msg=null;await pull();render()}catch(e){say(e.message,'bad')}},
+  async enablePush(){try{const pm=await Notification.requestPermission();if(pm!=='granted'){ui.push=pm==='denied'?'denied':'off';return say('لازم تسمح بالتنبيهات','bad')}
+    const reg=await navigator.serviceWorker.ready;let sub=await reg.pushManager.getSubscription();if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:unb64u(VPUB)});
+    const j=sub.toJSON();await api('pushsub',{ep:j.endpoint,k1:j.keys.p256dh,k2:j.keys.auth});ui.push='on';say('التنبيهات اتفعلت','ok')}catch(e){say('التفعيل فشل: '+(e.message||e.name||'')+'. جرب تاني.','bad')}},
+  async disablePush(){try{const reg=await navigator.serviceWorker.getRegistration();const sub=reg&&await reg.pushManager.getSubscription();if(sub){try{await api('pushoff',{ep:sub.endpoint})}catch(e){}await sub.unsubscribe()}ui.push='off';say('التنبيهات اتقفلت','ok')}catch(e){say('فشل: '+(e.message||''),'bad')}},
   async gps(){try{const c=await pos();$('#bla').value=c.latitude.toFixed(6);$('#blo').value=c.longitude.toFixed(6)}catch(e){say(e.message,'bad')}},
   async addbr(){const n=v('bn').trim();if(!n)return say('اكتب اسم الفرع','bad');ui.show.br=false;await run('addbr',{name:n,lat:v('bla'),lon:v('blo'),radius:v('br')},'اتضاف الفرع')},
   async savepin(){const p=v('spin').trim();if(p.length<4)return say('الرقم السري لازم ٤ أرقام على الأقل','bad');await run('savepin',{pin:p},'اتغير الرقم السري')},
